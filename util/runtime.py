@@ -35,7 +35,6 @@ from util.datacollator import (
     preprocess_seq2seq_dataset,
     preprocess_train_dataset,
 )
-from quantization.io import load_quantizer
 from util.semantic_tokenizer import create_semantic_id_tokenizer
 
 
@@ -750,6 +749,8 @@ def apply_semantic_embedding_init(
     if not semantic_rows:
         logging.warning("No semantic ID tokens found in tokenizer; skipping semantic embedding init.")
         return
+
+    from quantization.io import load_quantizer
 
     quantizer = load_quantizer(quantizer_path)
     codebooks = _extract_quantizer_codebooks(quantizer)

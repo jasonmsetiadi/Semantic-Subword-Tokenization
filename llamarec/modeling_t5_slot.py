@@ -7,9 +7,9 @@ from typing import Optional, Union
 import torch
 from torch import nn
 from torch.nn import CrossEntropyLoss
+from transformers import T5ForConditionalGeneration
 from transformers.cache_utils import Cache
 from transformers.modeling_outputs import BaseModelOutput, Seq2SeqLMOutput
-from transformers.models.t5.modeling_t5 import __HEAD_MASK_WARNING_MSG, T5ForConditionalGeneration
 
 
 class T5RecSlotForConditionalGeneration(T5ForConditionalGeneration):
@@ -77,7 +77,12 @@ class T5RecSlotForConditionalGeneration(T5ForConditionalGeneration):
 
         if head_mask is not None and decoder_head_mask is None:
             if self.config.num_layers == self.config.num_decoder_layers:
-                warnings.warn(__HEAD_MASK_WARNING_MSG, FutureWarning)
+                warnings.warn(
+                    "Passing head_mask for both encoder and decoder is deprecated. "
+                    "Pass decoder_head_mask explicitly to mask decoder heads.",
+                    FutureWarning,
+                    stacklevel=2,
+                )
                 decoder_head_mask = head_mask
 
         if encoder_outputs is None:

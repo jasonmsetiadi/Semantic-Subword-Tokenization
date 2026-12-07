@@ -2,6 +2,7 @@ import json
 import logging
 import os
 import tempfile
+from inspect import signature
 from typing import Any, List
 
 from transformers import AddedToken, PreTrainedTokenizerBase
@@ -107,10 +108,16 @@ def create_semantic_id_tokenizer(
     loaded_extra_tokens = sorted(set(loaded_extra_tokens))
     special_tokens.extend(build_extra_semantic_tokens(loaded_extra_tokens))
 
-    tokenizer.add_special_tokens(
-        {"additional_special_tokens": special_tokens},
-        replace_additional_special_tokens=False,
-    )
+    if "replace_extra_special_tokens" in signature(tokenizer.add_special_tokens).parameters:
+        tokenizer.add_special_tokens(
+            {"extra_special_tokens": special_tokens},
+            replace_extra_special_tokens=False,
+        )
+    else:
+        tokenizer.add_special_tokens(
+            {"additional_special_tokens": special_tokens},
+            replace_additional_special_tokens=False,
+        )
     tokenizer.pad_token = "[PAD]"
     tokenizer.unk_token = "[UNK]"
     tokenizer.bos_token = "[BOS]"

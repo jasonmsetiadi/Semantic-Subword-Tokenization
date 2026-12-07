@@ -48,7 +48,7 @@ training:
   weight_decay: 0.01
   early_stopping_patience: 20
   fp16: true
-  report_to: tensorboard
+  report_to: "none"
   remove_unused_columns: false
   batch_eval_metrics: true
   logging_steps: 100
