@@ -317,7 +317,11 @@ def main():
 
     # DataCollator实例化
     train_collator = (
-        Seq2SeqDataCollator(tokenizer=tokenizer, max_length=max_seq_length)
+        Seq2SeqDataCollator(
+            tokenizer=tokenizer,
+            max_length=max_seq_length,
+            append_target_eos=tokenizer_config.get("append_target_eos", False),
+        )
         if is_seq2seq
         else TrainDataCollator(tokenizer=tokenizer, max_length=max_seq_length)
     )

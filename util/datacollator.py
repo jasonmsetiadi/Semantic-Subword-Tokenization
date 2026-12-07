@@ -261,9 +261,10 @@ class TrainDataCollator:
 
 
 class Seq2SeqDataCollator:
-    def __init__(self, tokenizer: PreTrainedTokenizerBase, max_length: int):
+    def __init__(self, tokenizer: PreTrainedTokenizerBase, max_length: int, append_target_eos: bool = False):
         self.tokenizer = tokenizer
         self.max_length = max_length
+        self.append_target_eos = append_target_eos
 
     def __call__(self, examples: List[Dict[str, List[int]]]) -> Dict[str, torch.Tensor]:
         features = [
@@ -279,10 +280,16 @@ class Seq2SeqDataCollator:
             return_tensors="pt",
         )
 
-        max_label_length = max(len(example["labels"]) for example in examples)
+        label_sequences = [list(example["labels"]) for example in examples]
+        if self.append_target_eos:
+            eos = self.tokenizer.eos_token_id
+            for labels in label_sequences:
+                if not labels or labels[-1] != eos:
+                    labels.append(eos)
+
+        max_label_length = max(map(len, label_sequences))
         padded_labels = []
-        for example in examples:
-            label_ids = list(example["labels"])
+        for label_ids in label_sequences:
             pad_len = max_label_length - len(label_ids)
             label_ids = label_ids + [self.tokenizer.pad_token_id] * pad_len
             padded_labels.append(label_ids)
