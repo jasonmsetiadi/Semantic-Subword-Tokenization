@@ -79,8 +79,11 @@ def resolve_experiment_config_path(dataset: str, model_name: str) -> str:
     raise FileNotFoundError(f"Could not find config file {filename} under pretrain_config/")
 
 
-def load_experiment_config(dataset: str, model_name: str) -> Dict[str, Any]:
-    config_path = resolve_experiment_config_path(dataset, model_name)
+def load_experiment_config(
+    dataset: str, model_name: str, config_path: Optional[str] = None
+) -> Dict[str, Any]:
+    if config_path is None:
+        config_path = resolve_experiment_config_path(dataset, model_name)
     with open(config_path, "r") as f:
         config_data = yaml.safe_load(f)
 

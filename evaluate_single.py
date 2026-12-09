@@ -28,6 +28,7 @@ def main():
     parser = argparse.ArgumentParser(description="Train a LlamaRec model using a YAML config file.")
     parser.add_argument("--dataset", type=str, default='Beauty_LETTER')
     parser.add_argument("--model_name", type=str, default='llama-rec')
+    parser.add_argument("--config", help="Path to a YAML experiment config.")
     parser.add_argument("--checkpoint", type=str, default='experiment/Beauty_LETTER/llama-rec_20251225_115133/checkpoint-2100')
     parser.add_argument(
         "--eval_split",
@@ -51,7 +52,7 @@ def main():
     )
     args = parser.parse_args()
 
-    runtime_config = load_experiment_config(args.dataset, args.model_name)
+    runtime_config = load_experiment_config(args.dataset, args.model_name, args.config)
     config_data = runtime_config["config_data"]
     paths_config = runtime_config["paths"]
     model_config = runtime_config["model"]

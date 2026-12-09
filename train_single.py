@@ -119,6 +119,7 @@ def main():
     parser = argparse.ArgumentParser(description="Train a LlamaRec model using a YAML config file.")
     parser.add_argument("--dataset", type=str, default='Beauty')
     parser.add_argument("--model_name", type=str, default='llama-rec')
+    parser.add_argument("--config", help="Path to a YAML experiment config.")
     parser.add_argument("--train_data_path", help="Override the training split path.")
     parser.add_argument("--output_dir", help="Override the parent directory for this run.")
     parser.add_argument(
@@ -182,7 +183,7 @@ def main():
     )
     args = parser.parse_args()
 
-    runtime_config = load_experiment_config(args.dataset, args.model_name)
+    runtime_config = load_experiment_config(args.dataset, args.model_name, args.config)
     config_data = runtime_config["config_data"]
     paths_config = runtime_config["paths"]
     if args.train_data_path is not None:
