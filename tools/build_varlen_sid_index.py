@@ -75,6 +75,25 @@ def load_item_weights(sid2pid_path: Path | None, index_data: dict[str, list[str]
     return weights
 
 
+def load_item_occurrence_weights_from_sid2pid(
+    sid2pid_path: Path, index_data: dict[str, list[str]]
+) -> dict[str, float]:
+    weights = {}
+    for sid, candidates in load_json(sid2pid_path).items():
+        for candidate in candidates:
+            pid = str(candidate["pid"])
+            count = candidate["count"]
+            if pid in weights or pid not in index_data or sid_string(index_data[pid]) != sid:
+                raise ValueError(f"Inconsistent item {pid!r} in {sid2pid_path}")
+            if type(count) is not int or count < 0:
+                raise ValueError(f"Expected a nonnegative integer count for item {pid!r} in {sid2pid_path}")
+            weights[pid] = float(count)
+    missing = index_data.keys() - weights.keys()
+    if missing:
+        raise ValueError(f"Missing counts for {len(missing)} indexed items in {sid2pid_path}")
+    return weights
+
+
 def collect_item_occurrence_weights_from_train_samples(
     train_data_path: Path,
     index_data: dict[str, list[str]],
@@ -758,6 +777,11 @@ def main() -> None:
         default="frequency",
     )
     parser.add_argument("--top-k", type=int, default=512)
+    parser.add_argument(
+        "--weight-source",
+        choices=["train_data", "sid2pid"],
+        help="Item occurrence source. Defaults to sid2pid for frequency and train_data for other strategies.",
+    )
     parser.add_argument("--min-span-len", type=int, default=2)
     parser.add_argument("--max-span-len", type=int, default=4)
     parser.add_argument("--min-weighted-freq", type=float, default=2.0)
@@ -813,8 +837,22 @@ def main() -> None:
     if args.allowed_slots is not None:
         allowed_slots = {int(part) for part in args.allowed_slots.split(",") if part.strip() != ""}
 
-    if args.selection_strategy == "frequency":
+    weight_source = args.weight_source or ("sid2pid" if args.selection_strategy == "frequency" else "train_data")
+    if args.weight_source == "sid2pid":
+        item_weights = load_item_occurrence_weights_from_sid2pid(sid2pid_path, index_data)
+    elif weight_source == "train_data":
+        train_data_path = args.input_dir / "train_data.json"
+        if not train_data_path.exists():
+            raise FileNotFoundError(f"{args.selection_strategy} requires train_data.json under input dir: {train_data_path}")
+        item_weights, corpus_weight_meta = collect_item_occurrence_weights_from_train_samples(
+            train_data_path=train_data_path,
+            index_data=index_data,
+            item_token_size=first_len,
+        )
+    else:
         item_weights = load_item_weights(sid2pid_path, index_data)
+
+    if args.selection_strategy == "frequency":
         if args.allowed_start_slots is not None:
             allowed_start_slots = {int(part) for part in args.allowed_start_slots.split(",") if part.strip() != ""}
         weighted_freq, item_support = collect_candidate_stats(
@@ -833,14 +871,6 @@ def main() -> None:
         )
         encode_max_pattern_len = args.max_span_len
     elif args.selection_strategy in {"bpe", "wordpiece", "cond_entropy_bpe", "prefix_entropy"}:
-        train_data_path = args.input_dir / "train_data.json"
-        if not train_data_path.exists():
-            raise FileNotFoundError(f"{args.selection_strategy} requires train_data.json under input dir: {train_data_path}")
-        item_weights, corpus_weight_meta = collect_item_occurrence_weights_from_train_samples(
-            train_data_path=train_data_path,
-            index_data=index_data,
-            item_token_size=first_len,
-        )
         if args.selection_strategy in {"bpe", "wordpiece", "cond_entropy_bpe"}:
             args.min_span_len = 2
             args.max_span_len = min(args.max_span_len, first_len)
@@ -952,6 +982,7 @@ def main() -> None:
         "source_dataset": str(args.input_dir),
         "dataset_prefix": prefix,
         "selection_strategy": args.selection_strategy,
+        "weight_source": weight_source,
         "top_k": args.top_k,
         "min_span_len": args.min_span_len,
         "max_span_len": args.max_span_len,
