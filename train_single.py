@@ -119,6 +119,8 @@ def main():
     parser = argparse.ArgumentParser(description="Train a LlamaRec model using a YAML config file.")
     parser.add_argument("--dataset", type=str, default='Beauty')
     parser.add_argument("--model_name", type=str, default='llama-rec')
+    parser.add_argument("--train_data_path", help="Override the training split path.")
+    parser.add_argument("--output_dir", help="Override the parent directory for this run.")
     parser.add_argument(
         "--eval_split",
         type=str,
@@ -183,6 +185,13 @@ def main():
     runtime_config = load_experiment_config(args.dataset, args.model_name)
     config_data = runtime_config["config_data"]
     paths_config = runtime_config["paths"]
+    if args.train_data_path is not None:
+        paths_config["split_data_paths"] = {
+            **(paths_config.get("split_data_paths") or {}),
+            "train": args.train_data_path,
+        }
+    if args.output_dir is not None:
+        paths_config["output_dir"] = args.output_dir
     model_config = runtime_config["model"]
     if args.semantic_embedding_init is not None:
         model_config["semantic_embedding_init"] = args.semantic_embedding_init
