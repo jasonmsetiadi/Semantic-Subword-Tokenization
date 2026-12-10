@@ -188,11 +188,13 @@ def load_fixed_sid_to_pid(dataset_dir: Path) -> dict[str, str]:
     return fixed_sid_to_pid
 
 
-def load_pid_to_sid(dataset_dir: Path) -> dict[str, str]:
-    index_candidates = sorted(dataset_dir.glob("*.index.json"))
-    if not index_candidates:
-        raise FileNotFoundError(f"No *.index.json found in {dataset_dir}")
-    index = load_json(index_candidates[0])
+def load_pid_to_sid(dataset_dir: Path, index_path: Path | None = None) -> dict[str, str]:
+    if index_path is None:
+        index_candidates = sorted(dataset_dir.glob("*.index.json"))
+        if not index_candidates:
+            raise FileNotFoundError(f"No *.index.json found in {dataset_dir}")
+        index_path = index_candidates[0]
+    index = load_json(index_path)
     return {str(pid): "".join(tokens) for pid, tokens in index.items()}
 
 
@@ -527,6 +529,11 @@ def main() -> None:
         ),
     )
     parser.add_argument("--target-train-files", type=Path, nargs="+", required=True)
+    parser.add_argument(
+        "--history-index-path",
+        type=Path,
+        help="Item SID index for replay histories. Defaults to the index beside each training file.",
+    )
     parser.add_argument("--output-suffix", type=str, default="_prefixpair_sw5")
     parser.add_argument(
         "--augmentation-mode",
@@ -608,7 +615,7 @@ def main() -> None:
     for target_train_file in args.target_train_files:
         base_rows = load_json(target_train_file)
         target_dataset_dir = target_train_file.parent
-        history_pid_to_sid = load_pid_to_sid(target_dataset_dir)
+        history_pid_to_sid = load_pid_to_sid(target_dataset_dir, args.history_index_path)
         if "fixed_target" in target_train_file.name:
             target_pid_to_sid = fixed_pid_to_sid
         else:
