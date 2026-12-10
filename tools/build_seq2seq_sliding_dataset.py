@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build seq2seq sliding-window splits for fixed-target SID experiments."""
+"""Build seq2seq splits from chronological item histories."""
 
 from __future__ import annotations
 
@@ -41,24 +41,25 @@ def build_train_samples(
     target_index: dict[str, list[str]],
     min_history_len: int,
     max_history_items: int,
+    all_history_suffixes: bool = False,
 ) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
-    skipped_short = 0
     for user_id, items in inter.items():
-        if len(items) < min_history_len + 3:
-            skipped_short += 1
-            continue
         for target_pos in range(min_history_len, len(items) - 2):
             history_items = trim_history_items(items[:target_pos], max_history_items)
             target_item = items[target_pos]
-            rows.append(
-                {
-                    "text": build_history_text(history_index, history_items),
-                    "sid_ground_truth": [sid_text(target_index, target_item)],
-                    "pid_ground_truth": [str(target_item)],
-                    "user_id": str(user_id),
-                }
-            )
+            target_sid = sid_text(target_index, target_item)
+            # Start at the longest allowed history, then drop one leading item at a time.
+            num_histories = len(history_items) - min_history_len + 1 if all_history_suffixes else 1
+            for start in range(num_histories):
+                rows.append(
+                    {
+                        "text": build_history_text(history_index, history_items[start:]),
+                        "sid_ground_truth": [target_sid],
+                        "pid_ground_truth": [str(target_item)],
+                        "user_id": str(user_id),
+                    }
+                )
     return rows
 
 
@@ -111,7 +112,12 @@ def main() -> None:
     parser.add_argument("--history-index-path", type=Path, required=True)
     parser.add_argument("--target-index-path", type=Path, required=True)
     parser.add_argument("--prefix", type=str, required=True)
-    parser.add_argument("--min-history-len", type=int, default=2)
+    parser.add_argument("--min-history-len", type=int, default=1)
+    parser.add_argument(
+        "--all-history-suffixes",
+        action="store_true",
+        help="Add one training row per contiguous history suffix ending just before each target.",
+    )
     parser.add_argument(
         "--max-history-items",
         type=int,
@@ -120,6 +126,10 @@ def main() -> None:
     )
     parser.add_argument("--meta-name", type=str, default="seq2seq_sliding_meta.json")
     args = parser.parse_args()
+    if args.all_history_suffixes and args.min_history_len < 1:
+        parser.error("--all-history-suffixes requires --min-history-len of at least 1")
+    if args.all_history_suffixes and 0 < args.max_history_items < args.min_history_len:
+        parser.error("--max-history-items must be at least --min-history-len when generating suffixes")
 
     inter = load_json(args.inter_path)
     history_index = load_json(args.history_index_path)
@@ -131,6 +141,7 @@ def main() -> None:
         target_index=target_index,
         min_history_len=args.min_history_len,
         max_history_items=args.max_history_items,
+        all_history_suffixes=args.all_history_suffixes,
     )
     val_rows = build_leave_one_out_samples(
         inter=inter,
@@ -157,6 +168,7 @@ def main() -> None:
     meta = {
         "method": "seq2seq_sliding_window_fixed_target",
         "min_history_len": args.min_history_len,
+        "all_history_suffixes": args.all_history_suffixes,
         "max_history_items": args.max_history_items,
         "inter_path": str(args.inter_path),
         "history_index_path": str(args.history_index_path),

@@ -43,6 +43,39 @@ Install a PyTorch build compatible with the local CUDA environment, then install
 pip install -r requirements.txt
 ```
 
+## Run a bundled experiment
+
+On the cluster, each script runs Beauty, Instruments, and Yelp in order
+by default. The default tokenizer is TIGER-VAE (`TIGER`). Use
+`--dataset Beauty|Instruments|Yelp` to run one dataset or
+`--tokenizer NAME` to select `TIGER`, `TIGER-KM`, `LETTER`, `recdmon`,
+or `recursive_kmeans`. The last two require their corresponding
+`data/<Dataset>_<tokenizer>/` folders.
+
+```bash
+bash run_sst_pipeline.sh fixed
+bash run_sst_pipeline.sh sst --tokenizer recdmon
+bash run_sst_pipeline.sh sst_varlen_target --tokenizer recursive_kmeans
+```
+
+The scripts prepare the splits, train T5, and evaluate the checkpoint saved
+by that run. Both SST scripts learn IST merges from the selected dataset's
+`train_data.json`. Add `--no-bca` to either SST script to skip behavior
+replay. Test metrics are saved in the corresponding timestamped directory
+under `experiment/`.
+
+To compare regular training with one row per contiguous history suffix, run:
+
+```bash
+bash run_sst_pipeline.sh fixed --dataset Beauty
+bash run_sst_pipeline.sh fixed --dataset Beauty --all-history-suffixes
+```
+
+For a target preceded by `A B C`, this adds `[B, C]` and `[C]` as inputs
+alongside `[A, B, C]`. The history cap remains 20 items and the validation
+and test examples stay the same. The flag also works in either SST mode.
+Its splits and results use directories with `_all_suffixes` in the name.
+
 ## Base: Fixed SID
 
 Generate fixed-SID seq2seq splits in the example data directory:
