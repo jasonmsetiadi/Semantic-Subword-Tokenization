@@ -20,7 +20,6 @@ from util.runtime import (
     setup_logging,
 )
 logging.basicConfig(level=logging.INFO)
-os.environ.setdefault('CUDA_VISIBLE_DEVICES', '0')
 
 # Main 函数
 def main():

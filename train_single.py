@@ -33,7 +33,6 @@ from util.runtime import (
 import warnings
 # 忽略特定的 FutureWarning
 warnings.filterwarnings("ignore", category=FutureWarning, module="transformers.trainer")
-os.environ.setdefault('CUDA_VISIBLE_DEVICES', '1')
 
 
 class InputPoolingTrainer(Trainer):
@@ -324,6 +323,7 @@ def main():
         training_args_dict["greater_is_better"] = False
     # 使用字典解包来创建 TrainingArguments 实例
     training_args = TrainingArguments(**training_args_dict)
+    logging.info("Training device: %s", training_args.device)
 
     # DataCollator实例化
     train_collator = (
