@@ -57,6 +57,13 @@ Use `--tokenizer recdmon_l4` or `--tokenizer recursive_kmeans_l4` to select the
 precomputed b-level variants. The runner uses `b10_l4` for Beauty,
 `b9_l4` for Instruments, and `b11_l4` for Yelp.
 
+To compare variable depth against l4 at the same fixed branching factor,
+export new variable length RecDMon indexes to `data/Beauty_recdmon_b10_varlen/`,
+`data/Instruments_recdmon_b9_varlen/`, and `data/Yelp_recdmon_b11_varlen/`.
+Include their matching interactions, reverse mappings, and IST training corpora.
+Select those exports with `--tokenizer recdmon_varlen_matched_branch` in
+`varlen_baseline`, `sst`, or `sst_varlen_target`.
+
 To use the precomputed variable length RecDMon SIDs for both histories and
 decoder targets, run:
 
@@ -83,6 +90,10 @@ Replace `recdmon_varlen` with `recdmon_adaptive_branch_varlen` to run the other
 index. IST learns from the source `train_data.json`. BCA mines prefixes from
 the original source SIDs and applies the run's history and target encodings
 when writing replay rows. These runs save outputs separately from the baseline.
+
+Add `--ist-until-exhausted` to either SST mode to learn merges until no eligible
+pair remains. The frequency, item support, and span limits still apply. These
+runs use separate directories with `_bpe_exhausted` in the name.
 
 ```bash
 bash run_sst_pipeline.sh fixed

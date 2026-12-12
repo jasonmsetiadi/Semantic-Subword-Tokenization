@@ -15,6 +15,7 @@ import math
 import re
 import shutil
 from collections import Counter, defaultdict
+from itertools import count
 from pathlib import Path
 from typing import Any
 
@@ -398,7 +399,7 @@ def train_iterative_pair_merge_patterns(
     index_data: dict[str, list[str]],
     item_weights: dict[str, float],
     strategy: str,
-    top_k: int,
+    top_k: int | None,
     max_span_len: int,
     min_weighted_freq: float,
     min_item_support: int,
@@ -409,7 +410,8 @@ def train_iterative_pair_merge_patterns(
     merge_rules: list[dict[str, Any]] = []
     used_names = set()
 
-    for step in range(top_k):
+    steps = count() if top_k is None else range(top_k)
+    for step in steps:
         pair_freq, left_freq, right_freq, pair_support = collect_adjacent_pair_stats(encoded_items, item_weights)
         next_by_left, prev_by_right = collect_neighbor_distributions(pair_freq)
         total_pairs = max(float(sum(pair_freq.values())), 1.0)
@@ -781,6 +783,11 @@ def main() -> None:
     )
     parser.add_argument("--top-k", type=int, default=512)
     parser.add_argument(
+        "--until-exhausted",
+        action="store_true",
+        help="Ignore the merge budget for iterative strategies and stop when no eligible pair remains.",
+    )
+    parser.add_argument(
         "--weight-source",
         choices=["train_data", "sid2pid"],
         help="Item occurrence source. Defaults to sid2pid for frequency and train_data for other strategies.",
@@ -815,6 +822,8 @@ def main() -> None:
     )
     parser.add_argument("--overwrite", action="store_true")
     args = parser.parse_args()
+    if args.until_exhausted and args.selection_strategy not in {"bpe", "wordpiece", "cond_entropy_bpe"}:
+        parser.error("--until-exhausted requires an iterative pair merge strategy")
 
     if args.output_dir.exists():
         if not args.overwrite:
@@ -881,7 +890,7 @@ def main() -> None:
                 index_data=index_data,
                 item_weights=item_weights,
                 strategy=args.selection_strategy,
-                top_k=args.top_k,
+                top_k=None if args.until_exhausted else args.top_k,
                 max_span_len=args.max_span_len,
                 min_weighted_freq=args.min_weighted_freq,
                 min_item_support=args.min_item_support,
@@ -986,7 +995,7 @@ def main() -> None:
         "dataset_prefix": prefix,
         "selection_strategy": args.selection_strategy,
         "weight_source": weight_source,
-        "top_k": args.top_k,
+        "top_k": None if args.until_exhausted else args.top_k,
         "min_span_len": args.min_span_len,
         "max_span_len": args.max_span_len,
         "min_weighted_freq": args.min_weighted_freq,
