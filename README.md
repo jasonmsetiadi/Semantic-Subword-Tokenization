@@ -49,8 +49,40 @@ On the cluster, each script runs Beauty, Instruments, and Yelp in order
 by default. The default tokenizer is TIGER-VAE (`TIGER`). Use
 `--dataset Beauty|Instruments|Yelp` to run one dataset or
 `--tokenizer NAME` to select `TIGER`, `TIGER-KM`, `LETTER`, `recdmon`,
-or `recursive_kmeans`. The last two require their corresponding
-`data/<Dataset>_<tokenizer>/` folders.
+`recursive_kmeans`, or `rqvae`. The last three require their corresponding
+`data/<Dataset>_<tokenizer>/` folders. For example, run a custom Beauty RQ-VAE
+index in `data/Beauty_rqvae/` with `--dataset Beauty --tokenizer rqvae`.
+
+Use `--tokenizer recdmon_l4` or `--tokenizer recursive_kmeans_l4` to select the
+precomputed b-level variants. The runner uses `b10_l4` for Beauty,
+`b9_l4` for Instruments, and `b11_l4` for Yelp.
+
+To use the precomputed variable length RecDMon SIDs for both histories and
+decoder targets, run:
+
+```bash
+bash run_sst_pipeline.sh varlen_baseline --tokenizer recdmon_varlen
+bash run_sst_pipeline.sh varlen_baseline --tokenizer recdmon_adaptive_branch_varlen
+```
+
+This mode uses the existing indexes and SID-to-item mappings directly. It
+trains the decoder to emit EOS so shorter SIDs can end early, and uses
+`full_trie` for test decoding. It runs without IST or BCA. The generated
+splits are saved separately under `data/<Dataset>_<tokenizer>_baseline/`.
+
+To learn IST merges on top of either precomputed variable length index, use
+`sst` to merge histories while keeping the original variable length targets,
+or `sst_varlen_target` to merge both histories and targets:
+
+```bash
+bash run_sst_pipeline.sh sst --tokenizer recdmon_varlen --no-bca
+bash run_sst_pipeline.sh sst --tokenizer recdmon_varlen --bca
+```
+
+Replace `recdmon_varlen` with `recdmon_adaptive_branch_varlen` to run the other
+index. IST learns from the source `train_data.json`. BCA mines prefixes from
+the original source SIDs and applies the run's history and target encodings
+when writing replay rows. These runs save outputs separately from the baseline.
 
 ```bash
 bash run_sst_pipeline.sh fixed
@@ -63,6 +95,21 @@ by that run. Both SST scripts learn IST merges from the selected dataset's
 `train_data.json`. Add `--no-bca` to either SST script to skip behavior
 replay. Test metrics are saved in the corresponding timestamped directory
 under `experiment/`.
+
+After a successful test evaluation, the runner keeps the metrics and logs
+and removes the run's model and checkpoints. Add `--keep-model` if you
+want to resume training or evaluate the same model again.
+
+Use `fixed --bca` for the BCA-only control. It uses fixed SIDs for both
+histories and targets and the same replay settings as SST. To compare IST
+and BCA on Beauty with the current split settings:
+
+```bash
+bash run_sst_pipeline.sh fixed --dataset Beauty
+bash run_sst_pipeline.sh fixed --dataset Beauty --bca
+bash run_sst_pipeline.sh sst --dataset Beauty --no-bca
+bash run_sst_pipeline.sh sst --dataset Beauty
+```
 
 To compare regular training with one row per contiguous history suffix, run:
 

@@ -94,10 +94,28 @@ def load_item_occurrence_weights_from_sid2pid(
     return weights
 
 
+def split_base_sids(text: str, item_token_size: int | None) -> list[str]:
+    tokens = BASE_TOKEN_RE.findall(text)
+    if not tokens:
+        return []
+    if item_token_size is None:
+        # Position tags restart at a for each item in a concatenated history.
+        starts = [pos for pos, token in enumerate(tokens) if token.startswith("<a_")]
+        if not starts or starts[0] != 0 or "".join(tokens) != text:
+            raise ValueError(f"Expected concatenated position-tagged SIDs: {text[:120]}")
+        return ["".join(tokens[start:end]) for start, end in zip(starts, starts[1:] + [len(tokens)])]
+    if len(tokens) % item_token_size != 0:
+        raise ValueError(
+            f"Cannot split SID text into item chunks of {item_token_size}: "
+            f"num_tokens={len(tokens)} text={text[:120]}"
+        )
+    return ["".join(tokens[start:start + item_token_size]) for start in range(0, len(tokens), item_token_size)]
+
+
 def collect_item_occurrence_weights_from_train_samples(
     train_data_path: Path,
     index_data: dict[str, list[str]],
-    item_token_size: int,
+    item_token_size: int | None,
 ) -> tuple[dict[str, float], dict[str, Any]]:
     samples = load_json(train_data_path)
     if not isinstance(samples, list):
@@ -112,16 +130,7 @@ def collect_item_occurrence_weights_from_train_samples(
 
     def update_sid_occurrences(raw_text: str, *, is_target: bool) -> None:
         nonlocal total_text_items, total_target_items, matched_text_items, matched_target_items
-        tokens = BASE_TOKEN_RE.findall(raw_text)
-        if not tokens:
-            return
-        if len(tokens) % item_token_size != 0:
-            raise ValueError(
-                f"Cannot split train sample text into item chunks of {item_token_size}: "
-                f"num_tokens={len(tokens)} text={raw_text[:120]}"
-            )
-        for start in range(0, len(tokens), item_token_size):
-            sid = sid_string(tokens[start : start + item_token_size])
+        for sid in split_base_sids(raw_text, item_token_size):
             item_id = sid_to_item_id.get(sid)
             if is_target:
                 total_target_items += 1
@@ -701,18 +710,12 @@ def collect_applied_patterns(encoded_tokens: list[str], patterns: dict[str, dict
     return [token for token in encoded_tokens if token in patterns]
 
 
-def rewrite_sid_text(text: str, old_sid_to_new: dict[str, str], item_token_size: int) -> str:
-    tokens = BASE_TOKEN_RE.findall(text)
-    if not tokens:
+def rewrite_sid_text(text: str, old_sid_to_new: dict[str, str], item_token_size: int | None) -> str:
+    sids = split_base_sids(text, item_token_size)
+    if not sids:
         return text
-    if len(tokens) % item_token_size != 0:
-        raise ValueError(
-            f"Cannot split SID text into item chunks of {item_token_size}: "
-            f"num_tokens={len(tokens)} text={text[:120]}"
-        )
     rewritten: list[str] = []
-    for start in range(0, len(tokens), item_token_size):
-        old_sid = sid_string(tokens[start : start + item_token_size])
+    for old_sid in sids:
         try:
             rewritten.append(old_sid_to_new[old_sid])
         except KeyError as exc:
@@ -724,7 +727,7 @@ def rewrite_split_file(
     input_path: Path,
     output_path: Path,
     old_sid_to_new: dict[str, str],
-    item_token_size: int,
+    item_token_size: int | None,
 ) -> int:
     samples = load_json(input_path)
     for sample in samples:
@@ -826,9 +829,10 @@ def main() -> None:
     if not index_data:
         raise ValueError(f"Empty index file: {index_path}")
 
-    first_len = len(next(iter(index_data.values())))
-    if args.max_span_len > first_len:
-        args.max_span_len = first_len
+    sid_lengths = {len(tokens) for tokens in index_data.values()}
+    max_item_len = max(sid_lengths)
+    fixed_item_len = max_item_len if len(sid_lengths) == 1 else None
+    args.max_span_len = min(args.max_span_len, max_item_len)
     allowed_start_slots = None
     allowed_slots = None
     merge_rules: list[dict[str, Any]] = []
@@ -847,7 +851,7 @@ def main() -> None:
         item_weights, corpus_weight_meta = collect_item_occurrence_weights_from_train_samples(
             train_data_path=train_data_path,
             index_data=index_data,
-            item_token_size=first_len,
+            item_token_size=fixed_item_len,
         )
     else:
         item_weights = load_item_weights(sid2pid_path, index_data)
@@ -873,7 +877,6 @@ def main() -> None:
     elif args.selection_strategy in {"bpe", "wordpiece", "cond_entropy_bpe", "prefix_entropy"}:
         if args.selection_strategy in {"bpe", "wordpiece", "cond_entropy_bpe"}:
             args.min_span_len = 2
-            args.max_span_len = min(args.max_span_len, first_len)
             patterns, merge_rules, encode_max_pattern_len = train_iterative_pair_merge_patterns(
                 index_data=index_data,
                 item_weights=item_weights,
@@ -886,7 +889,7 @@ def main() -> None:
             )
         else:
             args.min_span_len = max(args.min_span_len, 2)
-            args.max_span_len = min(args.max_span_len, first_len - 1)
+            args.max_span_len = min(args.max_span_len, max_item_len - 1)
             allowed_start_slots = {0}
             weighted_freq, item_support, suffix_stats = collect_prefix_stats(
                 index_data=index_data,
@@ -954,7 +957,7 @@ def main() -> None:
                 input_path=input_path,
                 output_path=args.output_dir / filename,
                 old_sid_to_new=old_sid_to_new,
-                item_token_size=first_len,
+                item_token_size=fixed_item_len,
             )
     copy_support_files(args.input_dir, args.output_dir, prefix)
 
