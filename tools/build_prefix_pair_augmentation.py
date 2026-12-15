@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build prefix-pair augmentation train files from fixed-length SID sequences."""
+"""Build prefix-pair augmentation train files from item SID sequences."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
-SEMANTIC_TOKEN_RE = re.compile(r"<[a-z]_\d+>")
+SEMANTIC_TOKEN_RE = re.compile(r"<[a-z]+_\d+>")
 
 
 def load_json(path: Path) -> Any:
@@ -40,8 +40,8 @@ def parse_fixed_items(text: str, item_len: int) -> list[str]:
 
 def sid_prefix(sid: str, prefix_tokens: int) -> str:
     tokens = parse_sid_tokens(sid)
-    if len(tokens) < prefix_tokens:
-        raise ValueError(f"SID has only {len(tokens)} tokens, expected at least {prefix_tokens}: {sid}")
+    if not tokens or "".join(tokens) != sid:
+        raise ValueError(f"Invalid base SID: {sid}")
     return "".join(tokens[:prefix_tokens])
 
 

@@ -10,10 +10,11 @@ import torch
 from transformers import LogitsProcessor, LogitsProcessorList, PreTrainedTokenizerBase
 
 from util.eval import compute_hr_at_k, compute_ndcg_at_k
+from util.sid_tokens import position_tag
 
 logging.basicConfig(level=logging.INFO)
 
-SEMANTIC_TOKEN_PATTERN = re.compile(r"<(?:[a-z]_\d+|p_[^>]+)>")
+SEMANTIC_TOKEN_PATTERN = re.compile(r"<(?:[a-z]+_\d+|p_[^>]+)>")
 GENERATION_CONSTRAINT_ALIASES = {
     "abcd": "level_only",
     "slot": "level_only",
@@ -28,12 +29,7 @@ def build_item_token_codebooks_dynamically(
     tokenizer: PreTrainedTokenizerBase,
     codebook_num: int,
 ) -> List[List[int]]:
-    prefix_list = []
-    start_char_code = ord("a")
-
-    for i in range(codebook_num):
-        char = chr(start_char_code + i)
-        prefix_list.append(f"<{char}_")
+    prefix_list = [f"<{position_tag(i)}_" for i in range(codebook_num)]
 
     vocab: Dict[str, int] = tokenizer.get_vocab()
     item_token_codebooks: List[List[int]] = [[] for _ in range(codebook_num)]

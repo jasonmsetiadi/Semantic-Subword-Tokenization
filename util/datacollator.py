@@ -1,10 +1,7 @@
 import torch
 from typing import Dict, List, Optional, Union
 from transformers import PreTrainedTokenizerBase
-import re
-
-
-ATOM_TOKEN_RE = re.compile(r"^<([a-z])_\d+>$")
+from util.sid_tokens import SID_ATOM_RE, position_tag
 
 
 def preprocess_train_dataset(
@@ -147,11 +144,11 @@ def build_input_sid_pool_id_to_slot(
     tokenizer: PreTrainedTokenizerBase,
     item_token_size: int,
 ) -> Dict[int, int]:
-    expected_slots = [chr(ord("a") + idx) for idx in range(item_token_size)]
+    expected_slots = [position_tag(idx) for idx in range(item_token_size)]
     slot_to_index = {slot: idx for idx, slot in enumerate(expected_slots)}
     id_to_slot = {}
     for token, token_id in tokenizer.get_vocab().items():
-        match = ATOM_TOKEN_RE.match(token)
+        match = SID_ATOM_RE.fullmatch(token)
         if match is None:
             continue
         slot = match.group(1)

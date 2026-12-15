@@ -1,12 +1,11 @@
 import logging
-import re
 from typing import Any, Dict, List, Optional, Tuple
 
 import torch
 from transformers import PreTrainedTokenizerBase
 
 
-ATOM_TOKEN_RE = re.compile(r"^<([a-z])_\d+>$")
+from util.sid_tokens import SID_ATOM_RE, position_tag
 
 
 class InputSIDPooler:
@@ -25,18 +24,18 @@ class InputSIDPooler:
     ) -> None:
         if mode != "mean":
             raise ValueError(f"Unsupported input SID pooling mode: {mode}. Only 'mean' is supported.")
-        if item_token_size <= 0 or item_token_size > 26:
-            raise ValueError(f"Invalid item_token_size={item_token_size}; expected 1..26.")
+        if item_token_size <= 0:
+            raise ValueError(f"Invalid item_token_size={item_token_size}; expected a positive size.")
         self.tokenizer = tokenizer
         self.item_token_size = int(item_token_size)
         self.mode = mode
-        self.expected_slots = [chr(ord("a") + idx) for idx in range(self.item_token_size)]
+        self.expected_slots = [position_tag(idx) for idx in range(self.item_token_size)]
         self.slot_to_index = {slot: idx for idx, slot in enumerate(self.expected_slots)}
         self._slot_lookup_cpu = self._build_slot_lookup_tensor(tokenizer)
         self._slot_lookup_by_device: Dict[torch.device, torch.Tensor] = {}
 
     def _slot_of_token(self, token: str) -> Optional[str]:
-        match = ATOM_TOKEN_RE.match(token)
+        match = SID_ATOM_RE.fullmatch(token)
         if match is None:
             return None
         slot = match.group(1)

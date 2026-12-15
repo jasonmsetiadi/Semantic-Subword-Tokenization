@@ -1,7 +1,6 @@
 import json
 import logging
 import os
-import re
 import sys
 from typing import Any, Dict, Optional
 
@@ -36,6 +35,7 @@ from util.datacollator import (
     preprocess_train_dataset,
 )
 from util.semantic_tokenizer import create_semantic_id_tokenizer
+from util.sid_tokens import SID_ATOM_RE, position_index
 
 
 HF_CAUSAL_MODEL_ALIASES = {
@@ -62,9 +62,6 @@ DEFAULT_DATA_SPLIT_FILENAMES = {
     "val": "val_data.json",
     "test": "test_data.json",
 }
-
-SEMANTIC_TOKEN_PATTERN = re.compile(r"^<([a-z])_(\d+)>$")
-
 
 def resolve_experiment_config_path(dataset: str, model_name: str) -> str:
     filename = f"{dataset}_{model_name}.yaml"
@@ -393,11 +390,11 @@ def _semantic_token_rows_from_tokenizer(
     semantic_rows = []
     vocab = tokenizer.get_vocab()
     for token, token_id in vocab.items():
-        match = SEMANTIC_TOKEN_PATTERN.match(token)
+        match = SID_ATOM_RE.fullmatch(token)
         if match is None:
             continue
         prefix, cluster_id = match.groups()
-        level_idx = ord(prefix) - ord("a")
+        level_idx = position_index(prefix)
         semantic_rows.append((int(token_id), level_idx, int(cluster_id), token))
     semantic_rows.sort(key=lambda row: row[0])
     return semantic_rows

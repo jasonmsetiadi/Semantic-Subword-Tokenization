@@ -7,6 +7,8 @@ from typing import Any, List
 
 from transformers import AddedToken, PreTrainedTokenizerBase
 
+from util.sid_tokens import position_tag
+
 try:
     from transformers import Qwen2Tokenizer
 except ImportError:  # pragma: no cover - compatibility fallback
@@ -16,7 +18,7 @@ except ImportError:  # pragma: no cover - compatibility fallback
 def build_semantic_tokens(codeword_nums: List[int]):
     tokens = []
     for codebook_idx, codeword_num in enumerate(codeword_nums):
-        prefix = chr(ord("a") + codebook_idx)
+        prefix = position_tag(codebook_idx)
         for token_idx in range(0, codeword_num):
             tokens.append(
                 AddedToken(

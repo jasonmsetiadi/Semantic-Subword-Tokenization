@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build a variable-length SID dataset with constrained span merges.
 
-This is a post-hoc tokenizer over existing fixed-length semantic IDs. It keeps
+This is a post-hoc tokenizer over existing semantic IDs. It keeps
 the original quantizer untouched, selects frequent contiguous SID spans as
 pattern tokens, and rewrites index/train/eval files with canonical longest-match
 segmentations.
@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 
-BASE_TOKEN_RE = re.compile(r"<[a-z]_\d+>")
+BASE_TOKEN_RE = re.compile(r"<[a-z]+_\d+>")
 
 
 def load_json(path: Path) -> Any:
@@ -339,7 +339,7 @@ def expand_pattern_token(token: str) -> list[str]:
     parts = body.split("_") if body else []
     expanded = []
     for part in parts:
-        match = re.fullmatch(r"([a-z])(\d+)", part)
+        match = re.fullmatch(r"([a-z]+)(\d+)", part)
         if match is None:
             return [token]
         expanded.append(f"<{match.group(1)}_{match.group(2)}>")
@@ -561,12 +561,12 @@ def apply_single_pair_merge(tokens: list[str], pair: tuple[str, str], new_token:
 
 
 def slot_index(token: str) -> int | None:
-    if len(token) < 3 or token[0] != "<":
+    if BASE_TOKEN_RE.fullmatch(token) is None:
         return None
-    letter = token[1]
-    if not ("a" <= letter <= "z"):
-        return None
-    return ord(letter) - ord("a")
+    slot = 0
+    for letter in token[1:].split("_", 1)[0]:
+        slot = slot * 26 + ord(letter) - ord("a") + 1
+    return slot - 1
 
 
 def build_span_lookup(patterns: dict[str, dict[str, Any]]) -> dict[tuple[str, ...], str]:
@@ -660,8 +660,8 @@ def prune_iterative_merge_patterns_by_usage(
             right = str(rule["right"])
             new_token = str(rule["new_token"])
             dependencies_available = (
-                (not left.startswith("<p_") or left in generated_tokens)
-                and (not right.startswith("<p_") or right in generated_tokens)
+                (BASE_TOKEN_RE.fullmatch(left) is not None or left in generated_tokens)
+                and (BASE_TOKEN_RE.fullmatch(right) is not None or right in generated_tokens)
             )
             if not dependencies_available:
                 continue
@@ -781,7 +781,11 @@ def main() -> None:
         choices=["frequency", "bpe", "wordpiece", "cond_entropy_bpe", "prefix_entropy"],
         default="frequency",
     )
-    parser.add_argument("--top-k", type=int, default=512)
+    parser.add_argument(
+        "--top-k",
+        type=int,
+        help="Maximum number of patterns. Defaults to no cap for BPE and 512 for other strategies.",
+    )
     parser.add_argument(
         "--until-exhausted",
         action="store_true",
@@ -824,6 +828,10 @@ def main() -> None:
     args = parser.parse_args()
     if args.until_exhausted and args.selection_strategy not in {"bpe", "wordpiece", "cond_entropy_bpe"}:
         parser.error("--until-exhausted requires an iterative pair merge strategy")
+    if args.until_exhausted:
+        args.top_k = None
+    elif args.top_k is None and args.selection_strategy != "bpe":
+        args.top_k = 512
 
     if args.output_dir.exists():
         if not args.overwrite:
@@ -890,7 +898,7 @@ def main() -> None:
                 index_data=index_data,
                 item_weights=item_weights,
                 strategy=args.selection_strategy,
-                top_k=None if args.until_exhausted else args.top_k,
+                top_k=args.top_k,
                 max_span_len=args.max_span_len,
                 min_weighted_freq=args.min_weighted_freq,
                 min_item_support=args.min_item_support,
@@ -995,7 +1003,7 @@ def main() -> None:
         "dataset_prefix": prefix,
         "selection_strategy": args.selection_strategy,
         "weight_source": weight_source,
-        "top_k": None if args.until_exhausted else args.top_k,
+        "top_k": args.top_k,
         "min_span_len": args.min_span_len,
         "max_span_len": args.max_span_len,
         "min_weighted_freq": args.min_weighted_freq,
